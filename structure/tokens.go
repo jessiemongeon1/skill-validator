@@ -110,6 +110,11 @@ func CheckTokens(dir, body string, opts Options) ([]types.Result, []types.TokenC
 				results = append(results, ctx.WarnFilef(relPath, "skipping non-regular file: %s", relPath))
 				continue
 			}
+			// Images and other binary files are not loaded as text, and
+			// tokenizing their bytes gives a meaningless count.
+			if binaryExtensions[strings.ToLower(filepath.Ext(entry.Name()))] {
+				continue
+			}
 			path := filepath.Join(refsDir, entry.Name())
 			data, truncated, err := readFileWithCap(dir, path)
 			if err != nil {

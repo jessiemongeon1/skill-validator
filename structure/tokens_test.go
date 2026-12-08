@@ -548,3 +548,21 @@ func TestCountAssetFiles(t *testing.T) {
 		}
 	})
 }
+
+func TestCheckTokens_SkipsBinaryReferences(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "references/guide.md", "A short guide.")
+	// Random-looking bytes tokenize to many tokens if read as text.
+	var b strings.Builder
+	for i := range 200_000 {
+		b.WriteByte(byte(i*7919%251 + 1))
+	}
+	writeFile(t, dir, "references/diagram.png", b.String())
+	results, counts, _ := CheckTokens(dir, "body", Options{})
+	for _, c := range counts {
+		if c.File == "references/diagram.png" {
+			t.Errorf("binary file counted: %+v", c)
+		}
+	}
+	requireNoLevel(t, results, types.Error)
+}
