@@ -576,3 +576,14 @@ func TestCheckFlatOrphanFiles(t *testing.T) {
 		requireNoResultContaining(t, results, types.Warning, "scripts")
 	})
 }
+
+func TestCheckOrphanFiles_SkipsHiddenFiles(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "references/guide.md", "guide")
+	writeFile(t, dir, "references/.DS_Store", "\x00\x01")
+	writeFile(t, dir, "scripts/.cache/state.json", "{}")
+	results := CheckOrphanFiles(dir, "See references/guide.md.", Options{})
+	requireNoResultContaining(t, results, types.Warning, ".DS_Store")
+	requireNoResultContaining(t, results, types.Warning, ".cache")
+	requireResult(t, results, types.Pass, "all files in references/ are referenced")
+}

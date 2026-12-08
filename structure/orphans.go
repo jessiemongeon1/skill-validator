@@ -210,6 +210,14 @@ func inventoryFiles(dir string) []string {
 			if err != nil {
 				return nil // skip inaccessible paths
 			}
+			// Hidden files and directories (.DS_Store, .git) are skipped
+			// here as in the structure and token checks.
+			if path != subdir && strings.HasPrefix(entry.Name(), ".") {
+				if entry.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
 			if entry.IsDir() {
 				return nil
 			}
