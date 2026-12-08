@@ -519,6 +519,39 @@ func TestPythonImportReaches(t *testing.T) {
 	})
 }
 
+func TestPythonImportForms(t *testing.T) {
+	tests := []struct {
+		name, text, source, target string
+		want                       bool
+	}{
+		{"from dot import module", "from . import helpers", "scripts/main.py", "scripts/helpers.py", true},
+		{"from dot import list", "from . import os_utils, helpers as h", "scripts/main.py", "scripts/helpers.py", true},
+		{"from dotdot import module", "from .. import shared", "scripts/sub/main.py", "scripts/shared.py", true},
+		{"from package import module", "from lib import helpers", "scripts/main.py", "scripts/lib/helpers.py", true},
+		{"parenthesized list over lines", "from . import (\n    alpha,\n    helpers,\n)", "scripts/main.py", "scripts/helpers.py", true},
+		{"import list", "import os, helpers", "scripts/main.py", "scripts/helpers.py", true},
+		{"import with alias", "import helpers as h", "scripts/main.py", "scripts/helpers.py", true},
+		{"star import is not a module", "from . import *", "scripts/main.py", "scripts/helpers.py", false},
+		{"unrelated import", "from . import other", "scripts/main.py", "scripts/helpers.py", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := pythonImportReaches(tt.text, tt.source, tt.target); got != tt.want {
+				t.Errorf("pythonImportReaches(%q) = %v, want %v", tt.text, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCheckOrphanFiles_FromDotImport(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "scripts/main.py", "from . import helpers\nhelpers.run()\n")
+	writeFile(t, dir, "scripts/helpers.py", "def run(): pass\n")
+	results := CheckOrphanFiles(dir, "Run scripts/main.py.", Options{})
+	requireNoResultContaining(t, results, types.Warning, "scripts/helpers.py")
+	requireResult(t, results, types.Pass, "all files in scripts/ are referenced")
+}
+
 func TestCheckFlatOrphanFiles(t *testing.T) {
 	t.Run("all root files referenced", func(t *testing.T) {
 		dir := t.TempDir()

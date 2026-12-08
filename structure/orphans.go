@@ -330,12 +330,76 @@ func markReached(relPath, source, dir string, queue *[]queueItem, reached map[st
 	}
 }
 
-// pythonImportRe matches Python import statements:
-//   - "from module import ..."
-//   - "from .module import ..."
-//   - "from ..module import ..."
-//   - "import module"
-var pythonImportRe = regexp.MustCompile(`(?m)^\s*(?:from\s+(\.{0,2}[\w.]+)\s+import|import\s+([\w.]+))`)
+var (
+	// pythonFromImportRe matches "from X import names", where X may be
+	// relative (".", "..pkg") and names may be a parenthesized list that
+	// spans lines.
+	pythonFromImportRe = regexp.MustCompile(`(?m)^[ \t]*from[ \t]+(\.+[\w.]*|[\w.]+)[ \t]+import[ \t]+(\([^)]*\)|[^\n#;]*)`)
+	// pythonImportRe matches "import a, b.c as d".
+	pythonImportRe = regexp.MustCompile(`(?m)^[ \t]*import[ \t]+([^\n#;]+)`)
+)
+
+// pythonImportedModules returns the modules a Python source file may load,
+// as dotted paths that keep any leading dots of a relative import. For
+// "from X import a, b" it returns X and also X.a and X.b, since a and b can
+// be submodules ("from . import helpers" loads ./helpers.py).
+func pythonImportedModules(text string) []string {
+	var modules []string
+	for _, match := range pythonImportRe.FindAllStringSubmatch(text, -1) {
+		modules = append(modules, pythonImportNames(match[1])...)
+	}
+	for _, match := range pythonFromImportRe.FindAllStringSubmatch(text, -1) {
+		base := match[1]
+		if strings.Trim(base, ".") != "" {
+			modules = append(modules, base)
+		}
+		for _, name := range pythonImportNames(strings.Trim(match[2], "()")) {
+			if name == "*" {
+				continue
+			}
+			if strings.HasSuffix(base, ".") {
+				modules = append(modules, base+name)
+			} else {
+				modules = append(modules, base+"."+name)
+			}
+		}
+	}
+	return modules
+}
+
+// pythonImportNames splits a comma-separated import list and drops any
+// "as alias" suffixes.
+func pythonImportNames(list string) []string {
+	var names []string
+	for _, part := range strings.Split(list, ",") {
+		fields := strings.Fields(part)
+		if len(fields) > 0 {
+			names = append(names, fields[0])
+		}
+	}
+	return names
+}
+
+// pythonModulePath converts a dotted module path, relative to the importing
+// file's directory, into a slash-separated path without an extension. A
+// leading dot means the current package (the importing file's directory);
+// each further dot goes up one level. It returns false when nothing is left
+// to resolve.
+func pythonModulePath(module, sourceDir string) (string, bool) {
+	resolveDir := sourceDir
+	if strings.HasPrefix(module, ".") {
+		module = module[1:] // first dot: current package (no directory change)
+		for strings.HasPrefix(module, ".") {
+			module = module[1:]
+			resolveDir = filepath.Dir(resolveDir)
+		}
+	}
+	if module == "" {
+		return "", false
+	}
+	// Convert dotted module path to file path: helpers.merge_runs → helpers/merge_runs
+	return filepath.ToSlash(filepath.Join(resolveDir, strings.ReplaceAll(module, ".", "/"))), true
+}
 
 // pythonImportReaches checks whether a Python source file's import statements
 // resolve to the given inventory path. Module paths like "helpers.merge_runs"
@@ -346,35 +410,8 @@ func pythonImportReaches(text, source, relPath string) bool {
 		return false
 	}
 	sourceDir := filepath.Dir(source)
-
-	for _, match := range pythonImportRe.FindAllStringSubmatch(text, -1) {
-		// match[1] is the "from X import" module, match[2] is the "import X" module
-		module := match[1]
-		if module == "" {
-			module = match[2]
-		}
-
-		// Handle relative imports: the first dot means "current package"
-		// (same directory as the importing file). Each additional dot goes
-		// one level up (.. = parent package, ... = grandparent, etc.).
-		resolveDir := sourceDir
-		if strings.HasPrefix(module, ".") {
-			module = module[1:] // first dot: current package (no directory change)
-			for strings.HasPrefix(module, ".") {
-				module = module[1:]
-				resolveDir = filepath.Dir(resolveDir)
-			}
-		}
-		if module == "" {
-			continue
-		}
-
-		// Convert dotted module path to file path: helpers.merge_runs → helpers/merge_runs
-		modulePath := strings.ReplaceAll(module, ".", "/")
-
-		// Try resolving as a .py file relative to the source directory.
-		candidate := filepath.ToSlash(filepath.Join(resolveDir, modulePath+".py"))
-		if candidate == relPath {
+	for _, module := range pythonImportedModules(text) {
+		if modulePath, ok := pythonModulePath(module, sourceDir); ok && modulePath+".py" == relPath {
 			return true
 		}
 	}
@@ -388,28 +425,17 @@ func pythonImportReaches(text, source, relPath string) bool {
 func pythonPackageInits(text, source, dir string) []string {
 	sourceDir := filepath.Dir(source)
 	var inits []string
-
-	for _, match := range pythonImportRe.FindAllStringSubmatch(text, -1) {
-		module := match[1]
-		if module == "" {
-			module = match[2]
-		}
-
-		resolveDir := sourceDir
-		if strings.HasPrefix(module, ".") {
-			module = module[1:]
-			for strings.HasPrefix(module, ".") {
-				module = module[1:]
-				resolveDir = filepath.Dir(resolveDir)
-			}
-		}
-		if module == "" {
+	seen := make(map[string]bool)
+	for _, module := range pythonImportedModules(text) {
+		modulePath, ok := pythonModulePath(module, sourceDir)
+		if !ok {
 			continue
 		}
-
-		modulePath := strings.ReplaceAll(module, ".", "/")
-		initPath := filepath.ToSlash(filepath.Join(resolveDir, modulePath, "__init__.py"))
-
+		initPath := modulePath + "/__init__.py"
+		if seen[initPath] {
+			continue
+		}
+		seen[initPath] = true
 		// Check if the __init__.py actually exists on disk.
 		if _, err := os.Stat(filepath.Join(dir, initPath)); err == nil {
 			inits = append(inits, initPath)
