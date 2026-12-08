@@ -30,6 +30,22 @@ func TestFindUnclosedFence(t *testing.T) {
 		}
 	})
 
+	t.Run("code span at start of line is not a fence", func(t *testing.T) {
+		content := "Before\n```js``` opens a JavaScript block.\nAfter"
+		_, found := FindUnclosedFence(content)
+		if found {
+			t.Error("expected no unclosed fence")
+		}
+	})
+
+	t.Run("tilde fence info string may contain backticks", func(t *testing.T) {
+		content := "~~~ `weird`\ncode"
+		line, found := FindUnclosedFence(content)
+		if !found || line != 1 {
+			t.Errorf("expected unclosed fence at line 1, got %d, %v", line, found)
+		}
+	})
+
 	t.Run("balanced fence with info string", func(t *testing.T) {
 		content := "Before\n```python\nprint('hi')\n```\nAfter"
 		_, found := FindUnclosedFence(content)

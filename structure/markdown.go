@@ -84,7 +84,9 @@ func FindUnclosedFence(content string) (int, bool) {
 		}
 
 		if !inFence {
-			if char, n := fencePrefix(stripped); n >= 3 {
+			// A backtick fence's info string cannot contain a backtick
+			// (CommonMark 4.5): "```js``` starts a block" is a code span.
+			if char, n := fencePrefix(stripped); n >= 3 && (char != '`' || !strings.Contains(stripped[n:], "`")) {
 				inFence = true
 				fenceChar = char
 				fenceLen = n
