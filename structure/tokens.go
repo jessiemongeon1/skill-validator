@@ -92,7 +92,8 @@ func CheckTokens(dir, body string, opts Options) ([]types.Result, []types.TokenC
 	}
 
 	// Warn if SKILL.md exceeds 500 lines
-	lineCount := strings.Count(body, "\n") + 1
+	// A final newline ends the last line; it does not start another.
+	lineCount := strings.Count(strings.TrimSuffix(body, "\n"), "\n") + 1
 	if lineCount > 500 {
 		results = append(results, ctx.WarnFilef("SKILL.md", "SKILL.md body is %d lines (spec recommends < 500)", lineCount))
 	}

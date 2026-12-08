@@ -548,3 +548,14 @@ func TestCountAssetFiles(t *testing.T) {
 		}
 	})
 }
+
+func TestCheckTokens_BodyLineCountIgnoresFinalNewline(t *testing.T) {
+	dir := t.TempDir()
+	body := strings.Repeat("line\n", 500)
+	results, _, _ := CheckTokens(dir, body, Options{})
+	requireNoResultContaining(t, results, types.Warning, "lines (spec recommends")
+
+	body = strings.Repeat("line\n", 501)
+	results, _, _ = CheckTokens(dir, body, Options{})
+	requireResultContaining(t, results, types.Warning, "SKILL.md body is 501 lines")
+}
