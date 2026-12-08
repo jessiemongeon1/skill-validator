@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/agent-ecosystem/skill-validator/internal/testutil"
@@ -336,5 +337,25 @@ func TestUnrecognizedFields(t *testing.T) {
 	}
 	if !found["another"] {
 		t.Error("expected another in unrecognized fields")
+	}
+}
+
+func TestUnrecognizedFieldsSorted(t *testing.T) {
+	dir := t.TempDir()
+	content := "---\nname: test\ndescription: desc\nzeta: 1\nalpha: 2\nmike: 3\nbravo: 4\nyankee: 5\n---\nBody\n"
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := []string{"alpha", "bravo", "mike", "yankee", "zeta"}
+	// Map iteration order is random, so check several calls.
+	for range 20 {
+		got := s.UnrecognizedFields()
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Fatalf("UnrecognizedFields() = %v, want %v", got, want)
+		}
 	}
 }

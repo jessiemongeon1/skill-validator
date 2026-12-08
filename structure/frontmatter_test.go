@@ -432,6 +432,32 @@ func TestCheckFrontmatter_Metadata(t *testing.T) {
 		requireResultContaining(t, results, types.Error, "metadata[\"count\"] value must be a string")
 	})
 
+	t.Run("metadata errors in key order", func(t *testing.T) {
+		s := makeSkill("/tmp/my-skill", "my-skill", "desc")
+		s.RawFrontmatter["metadata"] = map[string]any{
+			"zeta": 1, "alpha": 2, "mike": 3, "bravo": 4, "yankee": 5,
+		}
+		// Map iteration order is random, so check several runs.
+		for range 20 {
+			var got []string
+			for _, r := range CheckFrontmatter(s, Options{}) {
+				if r.Level == types.Error {
+					got = append(got, r.Message)
+				}
+			}
+			want := []string{
+				`metadata["alpha"] value must be a string`,
+				`metadata["bravo"] value must be a string`,
+				`metadata["mike"] value must be a string`,
+				`metadata["yankee"] value must be a string`,
+				`metadata["zeta"] value must be a string`,
+			}
+			if strings.Join(got, "|") != strings.Join(want, "|") {
+				t.Fatalf("errors = %v, want %v", got, want)
+			}
+		}
+	})
+
 	t.Run("metadata not a map", func(t *testing.T) {
 		s := makeSkill("/tmp/my-skill", "my-skill", "desc")
 		s.RawFrontmatter["metadata"] = "not a map"

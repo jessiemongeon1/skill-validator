@@ -3,6 +3,7 @@ package structure
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/agent-ecosystem/skill-validator/types"
@@ -163,6 +164,29 @@ func TestCheckStructure(t *testing.T) {
 		}
 		results := CheckStructure(dir, Options{})
 		requireResult(t, results, types.Warning, "deep nesting detected: references/subdir/")
+	})
+
+	t.Run("deep nesting reported in a stable order", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFile(t, dir, "SKILL.md", "content")
+		for _, d := range []string{"scripts", "references", "assets"} {
+			if err := os.MkdirAll(filepath.Join(dir, d, "sub"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Map iteration order is random, so check several runs.
+		for range 20 {
+			var got []string
+			for _, r := range CheckStructure(dir, Options{}) {
+				if r.Level == types.Warning {
+					got = append(got, r.Message)
+				}
+			}
+			want := "deep nesting detected: assets/sub/|deep nesting detected: references/sub/|deep nesting detected: scripts/sub/"
+			if strings.Join(got, "|") != want {
+				t.Fatalf("warnings = %v", got)
+			}
+		}
 	})
 
 	t.Run("allow-nested-paths suppresses only the selected subtree", func(t *testing.T) {

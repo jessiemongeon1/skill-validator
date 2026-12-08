@@ -8,6 +8,7 @@ import (
 
 	"github.com/agent-ecosystem/skill-validator/skill"
 	"github.com/agent-ecosystem/skill-validator/types"
+	"github.com/agent-ecosystem/skill-validator/util"
 )
 
 var namePattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
@@ -82,8 +83,8 @@ func CheckFrontmatter(s *skill.Skill, opts Options) []types.Result {
 		// Verify it's a map[string]string
 		if m, ok := s.RawFrontmatter["metadata"].(map[string]any); ok {
 			allStrings := true
-			for k, v := range m {
-				if _, ok := v.(string); !ok {
+			for _, k := range util.SortedKeys(m) {
+				if _, ok := m[k].(string); !ok {
 					results = append(results, ctx.Errorf("metadata[%q] value must be a string", k))
 					allStrings = false
 				}

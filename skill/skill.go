@@ -125,10 +125,11 @@ func Load(dir string) (*Skill, error) {
 	return skill, nil
 }
 
-// UnrecognizedFields returns frontmatter field names not in the spec.
+// UnrecognizedFields returns frontmatter field names not in the spec, sorted
+// so that results are the same from run to run.
 func (s *Skill) UnrecognizedFields() []string {
 	var unknown []string
-	for k := range s.RawFrontmatter {
+	for _, k := range util.SortedKeys(s.RawFrontmatter) {
 		if !knownFrontmatterFields[k] {
 			unknown = append(unknown, k)
 		}

@@ -113,7 +113,7 @@ func CheckStructure(dir string, opts Options) []types.Result {
 	// Check for deep nesting in recognized directories only.
 	// Allowed directories are exempt because the validator cannot know
 	// their expected internal structure.
-	for dirName := range recognizedDirs {
+	for _, dirName := range orderedRecognizedDirs {
 		subdir := filepath.Join(dir, dirName)
 		if _, err := os.Stat(subdir); os.IsNotExist(err) {
 			continue
